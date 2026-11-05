@@ -1,0 +1,105 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/racine"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:gravity="center_horizontal"
+    android:orientation="vertical"
+    android:padding="24dp">
+
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="40dp"
+        android:text="VidéoCartable"
+        android:textColor="@color/texte"
+        android:textSize="30sp"
+        android:textStyle="bold" />
+
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:gravity="center"
+        android:text="Réduit une vidéo pour qu'elle passe\nsur Educartable (moins de 50 Mo)"
+        android:textColor="@color/texte_doux"
+        android:textSize="16sp" />
+
+    <Space
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1" />
+
+    <Button
+        android:id="@+id/btnChoisir"
+        android:layout_width="match_parent"
+        android:layout_height="84dp"
+        android:background="@drawable/btn_primary"
+        android:stateListAnimator="@null"
+        android:text="Choisir une vidéo"
+        android:textAllCaps="false"
+        android:textColor="#FFFFFFFF"
+        android:textSize="22sp"
+        android:textStyle="bold" />
+
+    <TextView
+        android:id="@+id/txtStatut"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="28dp"
+        android:gravity="center"
+        android:minLines="3"
+        android:text=""
+        android:textColor="@color/texte"
+        android:textSize="18sp" />
+
+    <ProgressBar
+        android:id="@+id/barre"
+        style="?android:attr/progressBarStyleHorizontal"
+        android:layout_width="match_parent"
+        android:layout_height="12dp"
+        android:layout_marginTop="12dp"
+        android:max="100"
+        android:progress="0"
+        android:visibility="invisible" />
+
+    <Button
+        android:id="@+id/btnPartager"
+        android:layout_width="match_parent"
+        android:layout_height="64dp"
+        android:layout_marginTop="20dp"
+        android:background="@drawable/btn_secondary"
+        android:stateListAnimator="@null"
+        android:text="Partager la vidéo"
+        android:textAllCaps="false"
+        android:textColor="@color/texte"
+        android:textSize="18sp"
+        android:visibility="gone" />
+
+    <Button
+        android:id="@+id/btnAnnuler"
+        android:layout_width="match_parent"
+        android:layout_height="64dp"
+        android:layout_marginTop="20dp"
+        android:background="@drawable/btn_secondary"
+        android:stateListAnimator="@null"
+        android:text="Annuler"
+        android:textAllCaps="false"
+        android:textColor="@color/texte"
+        android:textSize="18sp"
+        android:visibility="gone" />
+
+    <Space
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1" />
+
+    <CheckBox
+        android:id="@+id/chkOriginale"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginBottom="8dp"
+        android:text="Garder la résolution d'origine"
+        android:textColor="@color/texte_doux"
+        android:textSize="15sp" />
+</LinearLayout>

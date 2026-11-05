@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Cartable turquoise avec bouton lecture (icône VidéoCartable), dans la zone sûre 21..87. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Poignée -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#FF22E0D2"
+        android:strokeWidth="5"
+        android:strokeLineCap="round"
+        android:pathData="M45,38 V34 a4,4 0 0 1 4,-4 h10 a4,4 0 0 1 4,4 V38" />
+    <!-- Corps (bas, plus foncé) -->
+    <path
+        android:fillColor="#FF03C7C2"
+        android:pathData="M34,38 h40 a7,7 0 0 1 7,7 v24 a7,7 0 0 1 -7,7 h-40 a7,7 0 0 1 -7,-7 v-24 a7,7 0 0 1 7,-7 z" />
+    <!-- Rabat (haut, plus clair) -->
+    <path
+        android:fillColor="#FF22E0D2"
+        android:pathData="M34,38 h40 a7,7 0 0 1 7,7 v13 h-54 v-13 a7,7 0 0 1 7,-7 z" />
+    <!-- Bouton lecture -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="2.5"
+        android:strokeLineJoin="round"
+        android:pathData="M50,42 L50,53 L59.5,47.5 Z" />
+    <!-- Fermoir -->
+    <path
+        android:fillColor="#FFFFCC33"
+        android:pathData="M51,56 h6 a2,2 0 0 1 2,2 v4 a2,2 0 0 1 -2,2 h-6 a2,2 0 0 1 -2,-2 v-4 a2,2 0 0 1 2,-2 z" />
+</vector>

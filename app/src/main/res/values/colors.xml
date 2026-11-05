@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="fond">#FFF7F9FC</color>
+    <color name="bleu">#FF1E6BD6</color>
+    <color name="bleu_fonce">#FF164FA0</color>
+    <color name="texte">#FF1B2430</color>
+    <color name="texte_doux">#FF5B6675</color>
+    <color name="gris_bouton">#FFE3E8EF</color>
+    <color name="ic_launcher_background">#FF0F1D3A</color>
+</resources>
