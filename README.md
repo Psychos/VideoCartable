@@ -3,12 +3,21 @@
 Application Android qui **réduit une vidéo sous 50 Mo** pour pouvoir l'envoyer sur
 [Educartable](https://www.educartable.com/), dont c'est la limite par fichier.
 
+**Téléchargement et mode d'emploi : [olilab.fr/videocartable](https://olilab.fr/videocartable/)**
+
 Pensée pour des enseignants : un seul bouton, aucun réglage à comprendre, et la
 garantie que le fichier produit passe toujours.
 
 ## Ce que fait l'application
 
-- Le résultat fait **toujours strictement moins de 50 Mo**.
+- Chaque fichier produit fait **toujours strictement moins de 50 Mo**.
+- Une vidéo déjà sous 50 Mo et lisible partout (MP4 H.264/AAC) n'est **pas reconvertie** :
+  l'application le dit et propose de la partager telle quelle.
+- Au-delà de **10 minutes**, elle propose **avant de commencer** de couper la vidéo en
+  parties égales de 10 minutes au plus. Jusqu'à une vingtaine de minutes, on peut aussi
+  préférer un seul fichier, à l'image moins nette.
+- La conversion **continue écran éteint** ou dans une autre application, avec une
+  notification quand c'est prêt.
 - Si la vidéo dépasse le 720p, elle est **ramenée en 720p**. Une vidéo en 720p ou moins
   garde sa résolution.
 - Une case **« Garder la résolution d'origine »** désactive ce redimensionnement.
@@ -21,25 +30,25 @@ garantie que le fichier produit passe toujours.
   `VideoCartable_AAAAMMJJ_hhmmss.mp4`. La vidéo d'origine n'est jamais modifiée.
 
 Une vidéo de téléphone typique (moins de 5 minutes, 300 à 500 Mo) est réduite en
-quelques minutes. Au-delà d'une vingtaine de minutes, l'application conseille de couper
-la vidéo en plusieurs morceaux : la qualité ne serait plus acceptable.
+quelques minutes.
 
 ## Utilisation
 
 1. Ouvrir **VidéoCartable** et toucher **« Choisir une vidéo »**.
    Autre possibilité : dans la galerie, **Partager** une vidéo vers « VidéoCartable ».
-2. Attendre la fin de la compression, qui s'affiche en pourcentage.
-   L'écran reste allumé pendant le traitement.
-3. Toucher **« Partager la vidéo »** pour l'envoyer, ou la retrouver plus tard dans la
-   galerie.
+2. Attendre la fin de la conversion : le pourcentage et le temps restant s'affichent.
+   On peut éteindre l'écran ou ouvrir une autre application.
+3. Toucher **« Partager la vidéo »** pour l'envoyer, **« Voir la vidéo »** pour la
+   vérifier, ou la retrouver plus tard dans la galerie.
 
-Le bouton **« Annuler »** arrête la compression en cours.
+Le bouton **« Annuler »** arrête la conversion, après confirmation. Le bouton Retour du
+téléphone la laisse continuer en arrière-plan.
 
 ## Installation
 
 L'application n'est pas sur le Play Store : on installe directement le fichier APK.
 
-1. Copier `VideoCartable.apk` sur le téléphone (câble, e-mail, cloud…).
+1. Télécharger l'APK depuis [olilab.fr/videocartable](https://olilab.fr/videocartable/).
 2. Ouvrir le fichier depuis le téléphone.
 3. Autoriser l'installation d'applications de cette source si Android le demande.
 
@@ -69,7 +78,7 @@ est enregistré dans la galerie.
 | Compression | [AndroidX Media3 Transformer](https://developer.android.com/media/media3/transformer) 1.6.1 |
 | Formats de sortie | MP4, vidéo H.264, son AAC |
 | Android | minimum 10 (API 29), cible 15 (API 35) |
-| Permissions | aucune : choix par le sélecteur de médias Android, enregistrement via MediaStore |
+| Permissions | notifications (facultative) et service au premier plan. Pas d'accès à Internet ni à la galerie : choix par le sélecteur de médias Android, enregistrement via MediaStore |
 
 ### Organisation du code
 
@@ -77,7 +86,9 @@ est enregistré dans la galerie.
 app/src/main/
 ├── AndroidManifest.xml          écran principal + réception du « Partager »
 ├── java/fr/mollet/petitevideo/
-│   ├── MainActivity.kt          interface, galerie, partage
+│   ├── MainActivity.kt          écran, choix avant conversion, partage
+│   ├── ServiceConversion.kt     conversion en arrière-plan, parties, notifications, galerie
+│   ├── InfosVideo.kt            lecture de la fiche d'une vidéo (durée, taille, format)
 │   └── Compresseur.kt           calcul du débit, compression, passages successifs
 └── res/                         écran, couleurs, textes, icône
 ```

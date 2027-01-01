@@ -1,13 +1,9 @@
 package fr.mollet.petitevideo
 
 import android.content.Context
-import android.media.MediaExtractor
-import android.media.MediaFormat
-import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
-import android.provider.OpenableColumns
 import android.util.Log
 import androidx.media3.common.Effect
 import androidx.media3.common.MediaItem
@@ -36,16 +32,6 @@ import kotlin.math.roundToInt
 /** La limite d'Educartable : le fichier produit fait TOUJOURS strictement moins que ça. */
 const val TAILLE_MAX = 50_000_000L
 
-/** Ce qu'on sait de la vidéo de départ. Largeur/hauteur = telles qu'affichées (rotation appliquée). */
-data class InfosVideo(
-    val dureeMs: Long,
-    val largeur: Int,
-    val hauteur: Int,
-    val images: Float,
-    val debitAudio: Int,
-    val taille: Long,
-)
-
 /**
  * Compresse une vidéo en MP4 H.264/AAC pour qu'elle passe sous [TAILLE_MAX].
  *
@@ -60,7 +46,8 @@ data class InfosVideo(
 class Compresseur(private val context: Context, private val ecouteur: Ecouteur) {
 
     interface Ecouteur {
-        fun progression(pourcent: Int, texte: String)
+        /** [passage] vaut 1, puis 2, 3… si le téléphone a dépassé la taille et qu'on recommence. */
+        fun progression(pourcent: Int, passage: Int)
         fun termine(fichier: File, taille: Long, largeur: Int, hauteur: Int)
         fun echec(message: String)
     }
@@ -68,10 +55,16 @@ class Compresseur(private val context: Context, private val ecouteur: Ecouteur) 
     private val main = Handler(Looper.getMainLooper())
     private var transformer: Transformer? = null
     private var annule = false
-    private val sortie = File(context.cacheDir, "sortie.mp4")
+
+    /** Nom unique : deux compressions ne peuvent jamais écrire dans le même fichier. */
+    private val sortie = File(context.cacheDir, "sortie_${System.nanoTime()}.mp4")
+
+    /** Fichier remis à l'écran, qui l'enregistre puis le supprime lui-même : ne plus y toucher. */
+    private var livre = false
 
     private lateinit var infos: InfosVideo
     private var garderOrigine = false
+    private var extrait: LongRange? = null
     private var debitVideo = 0
     private var essai = 0
 
@@ -83,44 +76,43 @@ class Compresseur(private val context: Context, private val ecouteur: Ecouteur) 
     private var largeurSortie = 0
     private var hauteurSortie = 0
 
-    fun demarrer(uri: Uri, garderOrigine: Boolean) {
+    /**
+     * Convertit [uri], ou seulement l'extrait [extrait] (début/fin en ms) ; [lu] décrit
+     * alors cet extrait (durée et taille de la partie, pas de la vidéo entière).
+     */
+    fun demarrer(uri: Uri, lu: InfosVideo, garderOrigine: Boolean, extrait: LongRange? = null) {
         this.garderOrigine = garderOrigine
+        this.extrait = extrait
+        infos = lu
         annule = false
+        livre = false
         essai = 0
         mesures.clear()
-        ecouteur.progression(0, "Lecture de la vidéo…")
-        Thread {
-            val lu = try {
-                analyser(uri)
-            } catch (e: Exception) {
-                null
-            }
-            main.post {
-                if (annule) return@post
-                if (lu == null || lu.dureeMs <= 0 || lu.largeur <= 0 || lu.hauteur <= 0) {
-                    ecouteur.echec("Impossible de lire cette vidéo.")
-                    return@post
-                }
-                infos = lu
-                val debit = debitInitial(lu)
-                if (debit < DEBIT_VIDEO_MIN) {
-                    ecouteur.echec(
-                        "Cette vidéo est trop longue pour tenir dans 50 Mo " +
-                            "(plus de 20 minutes environ). Coupez-la en plusieurs morceaux."
-                    )
-                    return@post
-                }
-                debitVideo = debit
-                lancerEssai(uri)
-            }
-        }.start()
+        nettoyer()
+        if (context.cacheDir.usableSpace < PLACE_MIN) {
+            ecouteur.echec(
+                "Il n'y a presque plus de place sur le téléphone. " +
+                    "Supprimez quelques photos ou vidéos, puis recommencez."
+            )
+            return
+        }
+        debitVideo = debitInitial(lu)
+        lancerEssai(uri)
     }
 
     fun annuler() {
         annule = true
         transformer?.cancel()
         transformer = null
-        sortie.delete()
+        if (!livre) sortie.delete()
+    }
+
+    /** Supprime les fichiers laissés par une compression interrompue (appli tuée par Android). */
+    private fun nettoyer() {
+        val limite = System.currentTimeMillis() - 3_600_000L
+        context.cacheDir.listFiles()?.forEach {
+            if (it.name.startsWith("sortie") && it.lastModified() < limite) it.delete()
+        }
     }
 
     // ---------------------------------------------------------------- calculs
@@ -133,17 +125,13 @@ class Compresseur(private val context: Context, private val ecouteur: Ecouteur) 
         return budgetVideo(i, l, h)
     }
 
-    private fun secondes(i: InfosVideo) = max(i.dureeMs, 1000L) / 1000.0
-
-    private fun budgetBrut(i: InfosVideo) = TAILLE_MAX * 8 * MARGE / secondes(i) - debitAudioPrevu(i)
-
     /** Budget borné par la qualité utile à cette résolution et par le débit de la source. */
     private fun budgetVideo(i: InfosVideo, l: Int, h: Int): Int {
         // Au-delà, la qualité ne s'améliore plus visiblement : inutile de grossir le fichier.
         val plafondQualite = (4_000_000.0 * l * h / (1280 * 720)).coerceIn(1_500_000.0, 12_000_000.0)
         // Jamais plus que la vidéo de départ (une vidéo déjà légère ne doit pas grossir).
         val debitSource = if (i.taille > 0) i.taille * 8 / secondes(i) else Double.MAX_VALUE
-        return min(budgetBrut(i), min(plafondQualite, debitSource)).toInt()
+        return max(min(budgetBrut(i), min(plafondQualite, debitSource)).toInt(), DEBIT_VIDEO_MIN)
     }
 
     /** En dessous, l'image se dégrade trop : mieux vaut baisser la résolution. */
@@ -193,8 +181,6 @@ class Compresseur(private val context: Context, private val ecouteur: Ecouteur) 
         return min(suivant, b2 * 0.85).toInt()
     }
 
-    private fun debitAudioPrevu(i: InfosVideo) = max(i.debitAudio, 128_000)
-
     /**
      * Dimensions de sortie (paires). Côté court ramené à 720 ; si le débit ne suffit plus
      * pour du 720p correct (vidéo très longue), on descend à 540, 480 puis 360.
@@ -232,7 +218,16 @@ class Compresseur(private val context: Context, private val ecouteur: Ecouteur) 
             effets += FrameDropEffect.createDefaultFrameDropEffect(30f)
         }
 
-        val element = EditedMediaItem.Builder(MediaItem.fromUri(uri))
+        val source = MediaItem.Builder().setUri(uri)
+        extrait?.let {
+            source.setClippingConfiguration(
+                MediaItem.ClippingConfiguration.Builder()
+                    .setStartPositionMs(it.first)
+                    .setEndPositionMs(it.last)
+                    .build()
+            )
+        }
+        val element = EditedMediaItem.Builder(source.build())
             .setEffects(Effects(emptyList(), effets))
             .build()
         val composition = Composition.Builder(EditedMediaItemSequence(element))
@@ -249,7 +244,7 @@ class Compresseur(private val context: Context, private val ecouteur: Ecouteur) 
                     .build()
             )
             .setRequestedAudioEncoderSettings(
-                AudioEncoderSettings.Builder().setBitrate(96_000).build()
+                AudioEncoderSettings.Builder().setBitrate(DEBIT_AUDIO).build()
             )
             .build()
 
@@ -270,7 +265,8 @@ class Compresseur(private val context: Context, private val ecouteur: Ecouteur) 
                     if (annule) return
                     transformer = null
                     sortie.delete()
-                    ecouteur.echec("La compression a échoué (${exportException.errorCodeName}).")
+                    Log.w(TAG, "Passage $essai en échec", exportException)
+                    ecouteur.echec(messageErreur(exportException))
                 }
             })
             .build()
@@ -289,7 +285,16 @@ class Compresseur(private val context: Context, private val ecouteur: Ecouteur) 
                 "(${r.videoEncoderName}), $taille octets"
         )
         if (taille in 1 until TAILLE_MAX) {
-            ecouteur.termine(sortie, taille, l, h)
+            livre = true
+            // L'encodeur peut avoir choisi une taille voisine : on annonce la vraie.
+            val (rl, rh) = if (r.width > 0 && r.height > 0) {
+                val petit = min(r.width, r.height)
+                val grand = max(r.width, r.height)
+                if (l >= h) grand to petit else petit to grand
+            } else {
+                l to h
+            }
+            ecouteur.termine(sortie, taille, rl, rh)
             return
         }
         if (essai >= ESSAIS_MAX || taille <= 0) {
@@ -313,77 +318,48 @@ class Compresseur(private val context: Context, private val ecouteur: Ecouteur) 
         lancerEssai(uri)
     }
 
+    private fun messageErreur(e: ExportException): String =
+        if (context.cacheDir.usableSpace < PLACE_MIN / 4) {
+            "Il n'y a plus de place sur le téléphone. " +
+                "Supprimez quelques photos ou vidéos, puis recommencez."
+        } else {
+            "Ce téléphone n'a pas réussi à convertir cette vidéo. Essayez une seconde fois.\n" +
+                "(${e.errorCodeName})"
+        }
+
     private fun suivreProgression(t: Transformer) {
         val porteur = ProgressHolder()
-        val texte = if (essai == 1) "Compression…" else "Encore un petit effort (passage $essai)…"
+        val passage = essai
         main.post(object : Runnable {
             override fun run() {
                 if (transformer !== t) return
                 val etat = t.getProgress(porteur)
                 val p = if (etat == Transformer.PROGRESS_STATE_AVAILABLE) porteur.progress else 0
-                ecouteur.progression(p, "$texte $p %")
+                ecouteur.progression(p, passage)
                 main.postDelayed(this, 500)
             }
         })
     }
 
-    // ---------------------------------------------------------------- lecture
+    companion object {
+        private fun secondes(i: InfosVideo) = max(i.dureeMs, 1000L) / 1000.0
 
-    private fun analyser(uri: Uri): InfosVideo {
-        var duree = 0L
-        var l = 0
-        var h = 0
-        val r = MediaMetadataRetriever()
-        try {
-            r.setDataSource(context, uri)
-            duree = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0
-            l = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toIntOrNull() ?: 0
-            h = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull() ?: 0
-            val rot = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION)?.toIntOrNull() ?: 0
-            if (rot == 90 || rot == 270) {
-                val tmp = l; l = h; h = tmp
-            }
-        } finally {
-            r.release()
-        }
+        private fun budgetBrut(i: InfosVideo) = TAILLE_MAX * 8 * MARGE / secondes(i) - DEBIT_AUDIO_PREVU
 
-        var images = 30f
-        var audio = 0
-        val ex = MediaExtractor()
-        try {
-            ex.setDataSource(context, uri, null)
-            for (piste in 0 until ex.trackCount) {
-                val f = ex.getTrackFormat(piste)
-                val mime = f.getString(MediaFormat.KEY_MIME) ?: continue
-                if (mime.startsWith("video/") && f.containsKey(MediaFormat.KEY_FRAME_RATE)) {
-                    images = try {
-                        f.getInteger(MediaFormat.KEY_FRAME_RATE).toFloat()
-                    } catch (e: ClassCastException) {
-                        f.getFloat(MediaFormat.KEY_FRAME_RATE)
-                    }
-                } else if (mime.startsWith("audio/") && f.containsKey(MediaFormat.KEY_BIT_RATE)) {
-                    audio = f.getInteger(MediaFormat.KEY_BIT_RATE)
-                }
-            }
-        } catch (e: Exception) {
-            // Pas grave : on garde les valeurs par défaut.
-        } finally {
-            ex.release()
-        }
+        /** Vrai si la vidéo entière peut tenir dans un seul fichier (environ 20 minutes). */
+        fun tientEnUnFichier(i: InfosVideo) = budgetBrut(i) >= DEBIT_VIDEO_MIN
 
-        var taille = 0L
-        context.contentResolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)?.use {
-            if (it.moveToFirst() && !it.isNull(0)) taille = it.getLong(0)
-        }
-        return InfosVideo(duree, l, h, images, audio, taille)
-    }
-
-    private companion object {
-        const val MARGE = 0.90
+        private const val MARGE = 0.90
         /** Taille visée lors d'un nouveau passage (marge sous la limite). */
-        const val CIBLE = 0.92
-        const val ESSAIS_MAX = 6
-        const val DEBIT_VIDEO_MIN = 150_000
-        const val TAG = "VideoCartable"
+        private const val CIBLE = 0.92
+        private const val ESSAIS_MAX = 6
+        private const val DEBIT_VIDEO_MIN = 150_000
+        /** Le son est toujours réencodé à ce débit, quel que soit celui d'origine. */
+        private const val DEBIT_AUDIO = 96_000
+        /** Place réservée au son et à l'enveloppe MP4 dans le calcul. */
+        private const val DEBIT_AUDIO_PREVU = 128_000
+        /** Place libre exigée : un passage trop gros, puis la copie dans la galerie. */
+        private const val PLACE_MIN = 300_000_000L
+        private const val TAG = "VideoCartable"
     }
 }
